@@ -48,8 +48,51 @@ export async function usdcBalanceRpc(address: string): Promise<bigint> {
 }
 
 // Chainalysis sanctions oracle deployed on Base; isSanctioned(address) -> bool.
+// Note: Chainalysis stopped updating its public sanctions oracle contracts in
+// March 2026. Set SANCTIONS_API_URL to use an updated HTTP endpoint instead
+// (or point SANCTIONS_ORACLE at another maintained on-chain oracle).
 export const SANCTIONS_ORACLE = "0x3a91a31cb3dc49b4db9ce721f50a9d076c8d739b";
 
+// Optional keyless sanctions API host (10 government sanctions lists, no API key).
+// If enabled via SANCTIONS_API_URL, allow this host under PayBox portal network access.
+export const SANCTIONS_API_HOST = "eaglevirtual.com";
+
+type SanctionsApiPayload = {
+  sanctions?: {
+    complete?: unknown;
+    status?: unknown;
+  };
+};
+
+export async function isSanctionedViaApi(address: string, baseUrl = `https://${SANCTIONS_API_HOST}`): Promise<boolean> {
+  let base: URL;
+  try {
+    base = new URL(baseUrl.trim());
+  } catch {
+    throw new Error("SANCTIONS_API_URL must be a valid https:// URL");
+  }
+  if (base.protocol !== "https:" || base.username || base.password) {
+    throw new Error("SANCTIONS_API_URL must use an https:// origin without credentials");
+  }
+  const basePath = base.pathname.replace(/\/+$/, "");
+  const endpoint = new URL(base.origin);
+  endpoint.pathname = `${basePath}/v1/check/${encodeURIComponent(address)}`;
+  endpoint.searchParams.set("only", "sanctions");
+  const response = await fetch(endpoint, {
+    headers: { accept: "application/json" },
+    signal: AbortSignal.timeout(TIMEOUT_MS),
+    redirect: "error",
+  });
+  if (!response.ok) throw new Error(`Sanctions API returned HTTP ${response.status}`);
+  const body = (await response.json()) as SanctionsApiPayload;
+  if (body.sanctions?.complete !== true) throw new Error("Sanctions API returned incomplete coverage");
+  if (body.sanctions.status === "SANCTIONED") return true;
+  if (body.sanctions.status === "NONE" || body.sanctions.status === "UNSANCTIONED") return false;
+  throw new Error(`Unexpected sanctions API status: ${String(body.sanctions.status)}`);
+}
+
 export async function isSanctioned(address: string): Promise<boolean> {
+  const apiUrl = process.env.SANCTIONS_API_URL?.trim();
+  if (apiUrl) return isSanctionedViaApi(address, apiUrl);
   return BigInt(await call("eth_call", [{ to: SANCTIONS_ORACLE, data: `0xdf592f7d${word(address)}` }, "latest"])) === 1n;
 }
