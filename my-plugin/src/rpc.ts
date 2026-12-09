@@ -66,7 +66,7 @@ type SanctionsApiPayload = {
 
 export async function isSanctionedViaApi(address: string, baseUrl = `https://${SANCTIONS_API_HOST}`): Promise<boolean> {
   const origin = baseUrl.trim().replace(/\/+$/, "");
-  if (!/^https?:\/\//.test(origin)) throw new Error(`Invalid SANCTIONS_API_URL: ${baseUrl}`);
+  if (!origin.startsWith("https://")) throw new Error(`SANCTIONS_API_URL must use https:// (got ${baseUrl})`);
   const response = await fetch(`${origin}/v1/check/${encodeURIComponent(address)}?only=sanctions`, {
     headers: { accept: "application/json" },
     signal: AbortSignal.timeout(TIMEOUT_MS),
