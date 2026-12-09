@@ -75,7 +75,9 @@ export async function isSanctionedViaApi(address: string, baseUrl = `https://${S
     throw new Error("SANCTIONS_API_URL must use an https:// origin without credentials");
   }
   const basePath = base.pathname.replace(/\/+$/, "");
-  const endpoint = new URL(`${basePath}/v1/check/${encodeURIComponent(address)}?only=sanctions`, base.origin);
+  const endpoint = new URL(base.origin);
+  endpoint.pathname = `${basePath}/v1/check/${encodeURIComponent(address)}`;
+  endpoint.searchParams.set("only", "sanctions");
   const response = await fetch(endpoint, {
     headers: { accept: "application/json" },
     signal: AbortSignal.timeout(TIMEOUT_MS),
